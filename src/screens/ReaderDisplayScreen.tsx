@@ -10,33 +10,32 @@ import List from '../components/List';
 import ListItem from '../components/ListItem';
 import { useStripeTerminal } from '@stripe/stripe-terminal-react-native';
 import { colors } from '../colors';
+import { useNavigation } from '@react-navigation/core';
 
 export default function ReaderDisplayScreen() {
   const { setReaderDisplay, clearReaderDisplay } = useStripeTerminal();
-  const [cart, setCart] = useState<{
-    currency?: string;
-    tax?: string;
-    amount?: string;
-    itemDescription: string;
-  }>({
-    currency: 'usd',
-    tax: '200',
-    amount: '5000',
-    itemDescription: 'Red t-shirt',
-  });
+  const navigation = useNavigation();
+  const [cart, setCart] = useState<
+    { itemDescription: string; quantity: number; amount: number }[]
+  >([{ itemDescription: 'Red t-shirt', quantity: 1, amount: 5000 }]);
 
   const _setCartDisplay = async () => {
+    const totalAmount = cart.reduce(
+      (sum, item) => sum + item.amount * item.quantity,
+      0
+    );
+    const tax = 200; // Example tax value, can be dynamic
+    const total = totalAmount + tax;
+
     const { error } = await setReaderDisplay({
-      currency: cart.currency!,
-      tax: Number(cart.tax),
-      total: Number(cart.amount) + Number(cart.tax),
-      lineItems: [
-        {
-          displayName: cart.itemDescription,
-          quantity: 1,
-          amount: Number(cart.amount),
-        },
-      ],
+      currency: 'usd', // Use a static currency or make it dynamic
+      tax,
+      total,
+      lineItems: cart.map((item) => ({
+        displayName: item.itemDescription,
+        quantity: item.quantity,
+        amount: item.amount,
+      })),
     });
 
     if (error) {
@@ -61,58 +60,71 @@ export default function ReaderDisplayScreen() {
     }
   };
 
+  const addItemToCart = () => {
+    setCart((prevCart) => [
+      ...prevCart,
+      { itemDescription: '', quantity: 1, amount: 0 },
+    ]);
+  };
+
+  const removeItemFromCart = (index: number) => {
+    setCart((prevCart) => prevCart.filter((_, i) => i !== index));
+  };
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="always"
     >
-      <List bolded={false} topSpacing={false} title="Item Description">
-        <TextInput
-          autoCapitalize="none"
-          placeholder="Item Descritption"
-          onChangeText={(value) =>
-            setCart((c) => ({ ...c, itemDescription: value }))
-          }
-          value={cart.itemDescription}
-          style={styles.input}
-        />
-      </List>
-      <List bolded={false} topSpacing={false} title="Currency">
-        <TextInput
-          autoCapitalize="none"
-          testID="currency-field"
-          placeholder="Currency"
-          onChangeText={(value) => setCart((c) => ({ ...c, currency: value }))}
-          value={cart.currency}
-          style={styles.input}
-        />
-      </List>
-      <List bolded={false} topSpacing={false} title="Tax Amount">
-        <TextInput
-          autoCapitalize="none"
-          placeholder="Tax"
-          testID="tax-field"
-          keyboardType="number-pad"
-          onChangeText={(value) => setCart((c) => ({ ...c, tax: value }))}
-          value={String(cart.tax)}
-          style={styles.input}
-        />
-      </List>
-      <List bolded={false} topSpacing={false} title="Charge Amount">
-        <TextInput
-          testID="total-field"
-          autoCapitalize="none"
-          placeholder="Total"
-          onChangeText={(value) => setCart((c) => ({ ...c, amount: value }))}
-          value={String(cart.amount)}
-          style={styles.input}
-        />
-      </List>
+      {cart.map((item, index) => (
+        <List key={index} bolded={false} topSpacing={false} title={`Item ${index + 1}`}>
+          <TextInput
+            placeholder="Item Description"
+            value={item.itemDescription}
+            onChangeText={(value) =>
+              setCart((prevCart) =>
+                prevCart.map((cartItem, i) =>
+                  i === index ? { ...cartItem, itemDescription: value } : cartItem
+                )
+              )
+            }
+            style={styles.input}
+          />
+          <TextInput
+            placeholder="Quantity"
+            value={String(item.quantity)}
+            keyboardType="number-pad"
+            onChangeText={(value) =>
+              setCart((prevCart) =>
+                prevCart.map((cartItem, i) =>
+                  i === index ? { ...cartItem, quantity: Number(value) } : cartItem
+                )
+              )
+            }
+            style={styles.input}
+          />
+          <TextInput
+            placeholder="Amount"
+            value={String(item.amount)}
+            keyboardType="number-pad"
+            onChangeText={(value) =>
+              setCart((prevCart) =>
+                prevCart.map((cartItem, i) =>
+                  i === index ? { ...cartItem, amount: Number(value) } : cartItem
+                )
+              )
+            }
+            style={styles.input}
+          />
+          <ListItem title="Remove Item" onPress={() => removeItemFromCart(index)} />
+        </List>
+      ))}
+      <ListItem title="Add Item" onPress={() => {navigation.navigate('BarcodeScannerScreen')}} />
       <List bolded={false} topSpacing={false} title="Display Actions">
         <ListItem
           title="Set reader display"
           testID="set-reader-display"
-          disabled={!cart.currency || !cart.tax || !cart.amount}
+          disabled={cart.length === 0}
           onPress={_setCartDisplay}
         />
         <ListItem
@@ -130,22 +142,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.light_gray,
     flex: 1,
     paddingVertical: 22,
-  },
-  discoveredWrapper: {
-    height: 50,
-  },
-  buttonWrapper: {
-    marginBottom: 20,
-    marginTop: 50,
-  },
-  buttonsContainer: {
-    marginTop: 14,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 22,
   },
   input: {
     height: 44,
